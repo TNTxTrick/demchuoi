@@ -1,0 +1,2411 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZenCheck — Điểm Danh & Theo Dõi Tiến Trình Cá Nhân</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- QRCode Generator for instant mobile pairing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bgDark: '#0B0F19',
+            cardDark: '#111827',
+            cardHover: '#161F33',
+            borderDark: '#1F2937',
+            accentBlue: '#3B82F6',
+            accentCyan: '#06B6D4',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #0B0F19;
+      color: #F3F4F6;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0B0F19;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1F2937;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #374151;
+    }
+
+    /* Glass & Card hover effects */
+    .stat-card {
+      background: linear-gradient(145deg, #111827 0%, #0F1624 100%);
+      border: 1px solid #1F2937;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .stat-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(59, 130, 246, 0.45);
+      box-shadow: 0 12px 28px -10px rgba(59, 130, 246, 0.2);
+    }
+
+    /* Custom Animated Checkbox */
+    .task-checkbox {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      border: 2px solid #4B5563;
+      background-color: #0B0F19;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+      flex-shrink: 0;
+    }
+    .task-checkbox:hover {
+      border-color: #3B82F6;
+      transform: scale(1.06);
+    }
+    .task-checkbox:checked {
+      background: linear-gradient(135deg, #3B82F6, #06B6D4);
+      border-color: transparent;
+      transform: scale(1.05);
+    }
+    .task-checkbox:checked::after {
+      content: '';
+      width: 6px;
+      height: 11px;
+      border: solid #FFFFFF;
+      border-width: 0 2.3px 2.3px 0;
+      transform: rotate(45deg) translate(-0.5px, -0.5px);
+    }
+
+    /* Task complete pulse */
+    @keyframes taskPop {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.015); box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.18); }
+      100% { transform: scale(1); }
+    }
+    .task-completed-anim {
+      animation: taskPop 0.42s ease-out;
+    }
+
+    /* Fire Streak Glow */
+    @keyframes flamePulse {
+      0%, 100% { transform: scale(1) rotate(-2deg); filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.55)); }
+      50% { transform: scale(1.12) rotate(3deg); filter: drop-shadow(0 0 14px rgba(234, 88, 12, 0.85)); }
+    }
+    .flame-active {
+      display: inline-block;
+      animation: flamePulse 2.2s infinite ease-in-out;
+    }
+
+    /* Sidebar transitions */
+    #sidebar {
+      transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease;
+    }
+    .sidebar-collapsed .nav-text,
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .sidebar-footer-info {
+      display: none;
+    }
+    .sidebar-collapsed .nav-item {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+
+    /* Heatmap cells */
+    .heatmap-cell {
+      width: 13px;
+      height: 13px;
+      border-radius: 3px;
+      transition: transform 0.15s ease, outline 0.15s ease;
+    }
+    .heatmap-cell:hover {
+      transform: scale(1.35);
+      outline: 1.5px solid #93C5FD;
+      z-index: 10;
+    }
+
+    /* Page fade transition */
+    .page-section {
+      animation: fadeInPage 0.25s ease-out;
+    }
+    @keyframes fadeInPage {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-[#0B0F19] text-gray-100 min-h-screen flex flex-col md:flex-row selection:bg-blue-500/30 selection:text-blue-200">
+
+  <!-- Mobile Top Header -->
+  <header class="md:hidden flex items-center justify-between px-4 py-3 bg-[#111827] border-b border-gray-800 sticky top-0 z-40">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center font-bold text-white shadow-lg shadow-blue-500/20">
+        ✓
+      </div>
+      <span class="font-bold text-lg tracking-tight bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">ZenCheck</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <button onclick="switchPage('settings')" id="mobileSyncBadge" class="flex items-center gap-1.5 bg-gray-800/90 border border-gray-700 px-2.5 py-1 rounded-full text-[11px] font-semibold text-gray-300" title="Trạng thái đồng bộ">
+        <span id="mobileSyncDot" class="w-2 h-2 rounded-full bg-gray-500"></span>
+        <span id="mobileSyncText">Offline</span>
+      </button>
+      <div class="flex items-center gap-1 bg-orange-500/10 border border-orange-500/25 px-2.5 py-1 rounded-full text-xs font-semibold text-orange-400">
+        <span class="flame-active">🔥</span>
+        <span id="mobileStreakBadge">0</span>
+      </div>
+      <button id="mobileMenuBtn" class="p-2 rounded-lg bg-gray-800/80 text-gray-300 hover:text-white focus:outline-none" aria-label="Mở menu">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile Backdrop -->
+  <div id="mobileBackdrop" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 hidden md:hidden"></div>
+
+  <!-- Left Sidebar -->
+  <aside id="sidebar" class="fixed md:sticky top-0 left-0 z-50 h-screen w-64 bg-[#111827] border-r border-gray-800/90 flex flex-col justify-between transform -translate-x-full md:translate-x-0 shrink-0">
+    <div>
+      <!-- Brand + Collapse Toggle -->
+      <div class="h-16 px-4 flex items-center justify-between border-b border-gray-800/80">
+        <div class="flex items-center gap-3 overflow-hidden">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center font-extrabold text-white shrink-0 shadow-lg shadow-blue-500/25">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+          </div>
+          <div class="brand-text truncate">
+            <h1 class="font-bold text-base tracking-tight text-white leading-tight">ZenCheck</h1>
+            <p class="text-[11px] text-cyan-400 font-medium">Daily Habit & Focus</p>
+          </div>
+        </div>
+        <button id="collapseSidebarBtn" class="hidden md:flex p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition" title="Thu gọn / Mở rộng thanh bên">
+          <svg id="collapseIcon" class="w-5 h-5 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="p-3 space-y-1.5" id="sidebarNav">
+        <button data-page="dashboard" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all bg-blue-500/15 text-blue-400 border border-blue-500/30">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+          <span class="nav-text truncate">Dashboard</span>
+        </button>
+
+        <button data-page="schedule" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-gray-100 hover:bg-gray-800/60 transition-all border border-transparent">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span class="nav-text truncate">My Schedule</span>
+        </button>
+
+        <button data-page="tasks" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-gray-100 hover:bg-gray-800/60 transition-all border border-transparent">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+          <span class="nav-text truncate">Tasks</span>
+        </button>
+
+        <button data-page="attendance" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-gray-100 hover:bg-gray-800/60 transition-all border border-transparent">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span class="nav-text truncate">Attendance</span>
+        </button>
+
+        <button data-page="statistics" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-gray-100 hover:bg-gray-800/60 transition-all border border-transparent">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+          <span class="nav-text truncate">Statistics</span>
+        </button>
+
+        <button data-page="achievements" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-gray-100 hover:bg-gray-800/60 transition-all border border-transparent">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+          <span class="nav-text truncate">Achievements</span>
+        </button>
+
+        <button data-page="settings" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-gray-100 hover:bg-gray-800/60 transition-all border border-transparent">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span class="nav-text truncate">Settings</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Bottom Streak Mini Card -->
+    <div class="p-3 border-t border-gray-800/80">
+      <div class="bg-gradient-to-br from-orange-500/15 via-amber-500/10 to-transparent border border-orange-500/25 rounded-xl p-3 flex items-center gap-3">
+        <div class="text-2xl flame-active shrink-0">🔥</div>
+        <div class="sidebar-footer-info overflow-hidden">
+          <div class="text-xs text-gray-400">Chuỗi hiện tại</div>
+          <div class="font-bold text-sm text-orange-300"><span id="sidebarStreakVal">0</span> ngày liên tiếp</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 min-w-0 flex flex-col min-h-screen">
+    <!-- Top Desktop Bar -->
+    <div class="hidden md:flex items-center justify-between px-8 py-4 border-b border-gray-800/70 bg-[#0B0F19]/90 backdrop-blur-md sticky top-0 z-30">
+      <div>
+        <h2 id="pageHeaderTitle" class="text-xl font-bold text-white tracking-tight">Dashboard Tổng Quan</h2>
+        <p id="vnLiveClock" class="text-xs text-gray-400 mt-0.5 font-mono">Đang đồng bộ giờ Việt Nam...</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <button onclick="switchPage('settings')" id="desktopSyncBadge" class="px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 bg-gray-800/90 text-gray-300 border border-gray-700 hover:border-blue-500/40 transition cursor-pointer" title="Quản lý đồng bộ máy tính & điện thoại">
+          <span id="desktopSyncDot" class="w-2 h-2 rounded-full bg-gray-500"></span>
+          <span id="desktopSyncText">Chưa bật đồng bộ</span>
+        </button>
+        <div id="todayCheckinStatusPill" class="px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 bg-gray-800/90 text-gray-300 border border-gray-700">
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span>Chưa điểm danh hôm nay</span>
+        </div>
+        <button onclick="openTaskModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white text-sm font-semibold shadow-lg shadow-blue-500/20 transition flex items-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+          <span>Tạo nhiệm vụ</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Dynamic Content Container -->
+    <div id="appContent" class="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto flex-1"></div>
+  </main>
+
+  <!-- Cloud Sync SDK (Firebase Firestore) -->
+  <script type="module">
+    import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.CloudSyncSDK = {
+      initializeApp,
+      getApps,
+      deleteApp,
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      onSnapshot,
+      ready: true
+    };
+    if (window.onCloudSyncSDKReady) window.onCloudSyncSDKReady();
+  </script>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Task Create / Edit Modal -->
+  <div id="taskModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="bg-[#111827] border border-gray-700/90 rounded-2xl max-w-lg w-full p-6 shadow-2xl transform transition-all max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-gray-800">
+        <h3 id="modalTitle" class="text-lg font-bold text-white">Tạo Nhiệm Vụ Mới</h3>
+        <button onclick="closeTaskModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="taskForm" class="mt-4 space-y-4">
+        <input type="hidden" id="taskIdInput" />
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Tên nhiệm vụ *</label>
+          <input type="text" id="taskTitleInput" required placeholder="VD: Ôn tập cấu trúc dữ liệu & giải thuật..." class="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-gray-700 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Mô tả chi tiết</label>
+          <textarea id="taskDescInput" rows="2" placeholder="Ghi chú mục tiêu cụ thể, tài liệu cần dùng..." class="w-full px-3.5 py-2 rounded-xl bg-[#0B0F19] border border-gray-700 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Ngày thực hiện *</label>
+            <input type="date" id="taskDateInput" required class="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-gray-700 text-white focus:outline-none focus:border-blue-500 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Giờ bắt đầu</label>
+            <input type="time" id="taskStartInput" value="08:00" class="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-gray-700 text-white focus:outline-none focus:border-blue-500 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Giờ kết thúc</label>
+            <input type="time" id="taskEndInput" value="09:30" class="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-gray-700 text-white focus:outline-none focus:border-blue-500 text-sm" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Phân loại</label>
+            <select id="taskCategoryInput" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F19] border border-gray-700 text-white focus:outline-none focus:border-blue-500 text-sm">
+              <option value="Học tập">📚 Học tập</option>
+              <option value="Công việc">💼 Công việc</option>
+              <option value="Cá nhân">🌱 Cá nhân</option>
+              <option value="Thể thao">🏃 Thể thao</option>
+              <option value="Dự án">💻 Dự án</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Mức ưu tiên</label>
+            <select id="taskPriorityInput" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F19] border border-gray-700 text-white focus:outline-none focus:border-blue-500 text-sm">
+              <option value="high">🔴 Cao</option>
+              <option value="medium" selected>🟡 Trung bình</option>
+              <option value="low">🟢 Thấp</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Lặp lại</label>
+            <select id="taskRepeatInput" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F19] border border-gray-700 text-white focus:outline-none focus:border-blue-500 text-sm">
+              <option value="none">Không lặp</option>
+              <option value="daily">Hàng ngày</option>
+              <option value="weekly">Hàng tuần</option>
+              <option value="monthly">Hàng tháng</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pt-3 flex items-center justify-end gap-3 border-t border-gray-800">
+          <button type="button" onclick="closeTaskModal()" class="px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-medium transition">Hủy</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white text-sm font-semibold shadow-lg shadow-blue-500/20 transition">Lưu nhiệm vụ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Confirmation Modal (Replaces native confirm) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+    <div class="bg-[#111827] border border-gray-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+      <h4 id="confirmTitle" class="text-base font-bold text-white">Xác nhận thao tác</h4>
+      <p id="confirmMessage" class="text-sm text-gray-400 mt-2">Bạn có chắc chắn muốn thực hiện hành động này?</p>
+      <div class="mt-5 flex justify-end gap-3">
+        <button id="confirmCancelBtn" class="px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-medium">Hủy bỏ</button>
+        <button id="confirmOkBtn" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. TIMEZONE & DATE UTILITIES (STRICTLY ASIA/HO_CHI_MINH)
+    // =========================================================================
+    const VN_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
+    function getVNDateString(dateObj = new Date()) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: VN_TIMEZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(dateObj);
+      const y = parts.find(p => p.type === 'year').value;
+      const m = parts.find(p => p.type === 'month').value;
+      const d = parts.find(p => p.type === 'day').value;
+      return `${y}-${m}-${d}`;
+    }
+
+    function getVNTimeString(dateObj = new Date()) {
+      return new Intl.DateTimeFormat('vi-VN', {
+        timeZone: VN_TIMEZONE,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      }).format(dateObj);
+    }
+
+    function getVNFullClockString(dateObj = new Date()) {
+      const dateStr = new Intl.DateTimeFormat('vi-VN', {
+        timeZone: VN_TIMEZONE,
+        weekday: 'long',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      }).format(dateObj);
+      return `${dateStr} • ${getVNTimeString(dateObj)} (GMT+7)`;
+    }
+
+    function addDaysToDateStr(dateStr, deltaDays) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      dt.setUTCDate(dt.getUTCDate() + deltaDays);
+      return dt.toISOString().slice(0, 10);
+    }
+
+    function formatDisplayDate(dateStr) {
+      if (!dateStr) return '';
+      const [y, m, d] = dateStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    // =========================================================================
+    // 2. STATE MANAGEMENT & LOCALSTORAGE PERSISTENCE
+    // =========================================================================
+    const STORAGE_KEY = 'zencheck_personal_tracker_v1';
+
+    let appState = {
+      tasks: [],
+      attendanceHistory: {}, // { 'YYYY-MM-DD': { checkedIn: true, completedCount: 2, totalCount: 3, progress: 67, completedTaskIds: [...] } }
+      streak: {
+        current: 0,
+        longest: 0,
+        lastActiveDate: null
+      },
+      unlockedMilestones: [], // [3, 7, 14, 30, 60, 100]
+      settings: {
+        userName: 'Bạn',
+        dailyGoal: 3,
+        sidebarCollapsed: false,
+        syncKey: '',
+        customFirebaseConfig: ''
+      }
+    };
+
+    // Cloud Sync Runtime State
+    let cloudDb = null;
+    let cloudUnsubscribe = null;
+    let isApplyingRemoteUpdate = false;
+    let syncPushTimeout = null;
+    let syncConnectionStatus = 'offline'; // 'offline' | 'connecting' | 'synced' | 'error'
+    let lastSyncedTimestamp = null;
+
+    let currentPage = 'dashboard';
+    let selectedCalendarDate = getVNDateString();
+    let calendarViewMonth = new Date(getVNDateString() + 'T00:00:00');
+    let statsFilterDays = 30;
+    let chartInstances = {};
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState = {
+            ...appState,
+            ...parsed,
+            streak: { ...appState.streak, ...(parsed.streak || {}) },
+            settings: { ...appState.settings, ...(parsed.settings || {}) }
+          };
+          processRecurringTasks();
+          recalculateAttendanceAndStreak(false);
+        } else {
+          seedInitialSampleData();
+        }
+      } catch (err) {
+        console.error('Lỗi đọc dữ liệu LocalStorage:', err);
+        seedInitialSampleData();
+      }
+    }
+
+    function saveState(skipCloudPush = false) {
+      try {
+        appState.updatedAt = Date.now();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        if (!skipCloudPush && !isApplyingRemoteUpdate && appState.settings.syncKey) {
+          scheduleCloudPush();
+        }
+      } catch (err) {
+        showToast('Không thể lưu dữ liệu vào bộ nhớ trình duyệt!', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 2B. CROSS-DEVICE REALTIME CLOUD SYNC ENGINE (PC <-> MOBILE)
+    // =========================================================================
+    function updateSyncStatusUI(status, detailText = '') {
+      syncConnectionStatus = status;
+      const dDot = document.getElementById('desktopSyncDot');
+      const dText = document.getElementById('desktopSyncText');
+      const mDot = document.getElementById('mobileSyncDot');
+      const mText = document.getElementById('mobileSyncText');
+
+      const map = {
+        offline: { dot: 'bg-gray-500', dLabel: 'Chưa bật đồng bộ', mLabel: 'Offline' },
+        connecting: { dot: 'bg-amber-400 animate-ping', dLabel: 'Đang kết nối...', mLabel: 'Syncing...' },
+        synced: { dot: 'bg-emerald-400', dLabel: `Đã đồng bộ (${appState.settings.syncKey})`, mLabel: 'Synced' },
+        error: { dot: 'bg-rose-500', dLabel: detailText || 'Lỗi kết nối Sync', mLabel: 'Lỗi Sync' }
+      };
+
+      const cfg = map[status] || map.offline;
+      if (dDot) dDot.className = `w-2 h-2 rounded-full ${cfg.dot}`;
+      if (dText) dText.textContent = cfg.dLabel;
+      if (mDot) mDot.className = `w-2 h-2 rounded-full ${cfg.dot}`;
+      if (mText) mText.textContent = cfg.mLabel;
+    }
+
+    function resolveFirebaseConfig() {
+      // 1. User's own Firebase Config pasted in Settings (recommended for standalone Vercel deployment)
+      if (appState.settings.customFirebaseConfig && appState.settings.customFirebaseConfig.trim()) {
+        try {
+          let raw = appState.settings.customFirebaseConfig.trim();
+          // Allow pasting either pure JSON or JS object snippet
+          if (!raw.startsWith('{')) {
+            const match = raw.match(/\{[\s\S]*\}/);
+            if (match) raw = match[0];
+          }
+          // Convert unquoted JS keys to valid JSON if user pasted standard Firebase snippet
+          const normalizedJson = raw
+            .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+            .replace(/'/g, '"')
+            .replace(/,\s*}/g, '}');
+          return JSON.parse(normalizedJson);
+        } catch (e) {
+          console.warn('Cấu hình đám mây tùy chỉnh không hợp lệ:', e);
+          return null;
+        }
+      }
+      // 2. Built-in environment config if available
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try {
+          return JSON.parse(__firebase_config);
+        } catch (e) {
+          return null;
+        }
+      }
+      return null;
+    }
+
+    function sanitizeSyncKey(rawKey) {
+      return String(rawKey || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '-')
+        .replace(/-+/g, '-')
+        .slice(0, 48);
+    }
+
+    async function initCloudSync(pullFirst = false) {
+      const syncKey = sanitizeSyncKey(appState.settings.syncKey);
+      if (!syncKey) {
+        if (cloudUnsubscribe) {
+          cloudUnsubscribe();
+          cloudUnsubscribe = null;
+        }
+        updateSyncStatusUI('offline');
+        return;
+      }
+
+      if (!window.CloudSyncSDK || !window.CloudSyncSDK.ready) {
+        window.onCloudSyncSDKReady = () => initCloudSync(pullFirst);
+        return;
+      }
+
+      const fbConfig = resolveFirebaseConfig();
+      if (!fbConfig || !fbConfig.projectId) {
+        updateSyncStatusUI('error', 'Thiếu cấu hình Cloud');
+        return;
+      }
+
+      try {
+        updateSyncStatusUI('connecting');
+        const sdk = window.CloudSyncSDK;
+        const existingApps = sdk.getApps();
+        for (const a of existingApps) {
+          await sdk.deleteApp(a);
+        }
+
+        const fbApp = sdk.initializeApp(fbConfig);
+        const auth = sdk.getAuth(fbApp);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await sdk.signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await sdk.signInAnonymously(auth);
+        }
+
+        if (!auth.currentUser) {
+          updateSyncStatusUI('error', 'Lỗi xác thực Sync');
+          return;
+        }
+
+        cloudDb = sdk.getFirestore(fbApp);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'zencheck-vercel-sync';
+        const syncDocRef = sdk.doc(cloudDb, 'artifacts', appId, 'public', 'data', 'zencheck_sync_rooms', syncKey);
+
+        if (cloudUnsubscribe) {
+          cloudUnsubscribe();
+          cloudUnsubscribe = null;
+        }
+
+        // If connecting to an existing room on a new device, fetch remote snapshot first
+        if (pullFirst) {
+          const snap = await sdk.getDoc(syncDocRef);
+          if (snap.exists()) {
+            applyRemoteSnapshotData(snap.data());
+          } else {
+            await pushStateToCloudNow();
+          }
+        }
+
+        // Listen for real-time updates from any connected device (PC <-> Phone)
+        cloudUnsubscribe = sdk.onSnapshot(
+          syncDocRef,
+          (docSnap) => {
+            updateSyncStatusUI('synced');
+            if (!docSnap.exists()) return;
+            const remoteData = docSnap.data();
+            applyRemoteSnapshotData(remoteData);
+          },
+          (err) => {
+            console.error('Firestore Sync Error:', err);
+            updateSyncStatusUI('error', 'Lỗi quyền/mạng Sync');
+          }
+        );
+      } catch (err) {
+        console.error('Cloud Sync Init Error:', err);
+        updateSyncStatusUI('error', 'Không thể kết nối');
+      }
+    }
+
+    function applyRemoteSnapshotData(remoteData) {
+      if (!remoteData || !remoteData.payloadJson) return;
+      const remoteUpdatedAt = remoteData.updatedAt || 0;
+      if (remoteUpdatedAt <= (appState.updatedAt || 0)) return;
+
+      try {
+        const parsed = JSON.parse(remoteData.payloadJson);
+        isApplyingRemoteUpdate = true;
+        const currentLocalSyncKey = appState.settings.syncKey;
+        const currentLocalConfig = appState.settings.customFirebaseConfig;
+
+        appState = {
+          ...appState,
+          ...parsed,
+          settings: {
+            ...appState.settings,
+            ...(parsed.settings || {}),
+            syncKey: currentLocalSyncKey,
+            customFirebaseConfig: currentLocalConfig || (parsed.settings && parsed.settings.customFirebaseConfig) || ''
+          },
+          updatedAt: remoteUpdatedAt
+        };
+
+        recalculateAttendanceAndStreak(false);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        lastSyncedTimestamp = getVNTimeString();
+        isApplyingRemoteUpdate = false;
+        renderCurrentPage();
+        showToast('🔄 Đã đồng bộ dữ liệu mới từ thiết bị khác!', 'info');
+      } catch (e) {
+        isApplyingRemoteUpdate = false;
+        console.error('Lỗi giải mã dữ liệu đồng bộ:', e);
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (syncPushTimeout) clearTimeout(syncPushTimeout);
+      syncPushTimeout = setTimeout(() => {
+        pushStateToCloudNow();
+      }, 450);
+    }
+
+    async function pushStateToCloudNow() {
+      const syncKey = sanitizeSyncKey(appState.settings.syncKey);
+      if (!syncKey || !cloudDb || !window.CloudSyncSDK) return;
+      try {
+        const sdk = window.CloudSyncSDK;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'zencheck-vercel-sync';
+        const syncDocRef = sdk.doc(cloudDb, 'artifacts', appId, 'public', 'data', 'zencheck_sync_rooms', syncKey);
+
+        const cleanPayload = {
+          tasks: appState.tasks,
+          attendanceHistory: appState.attendanceHistory,
+          streak: appState.streak,
+          unlockedMilestones: appState.unlockedMilestones,
+          settings: {
+            userName: appState.settings.userName,
+            dailyGoal: appState.settings.dailyGoal
+          }
+        };
+
+        await sdk.setDoc(syncDocRef, {
+          updatedAt: appState.updatedAt || Date.now(),
+          deviceAgent: navigator.userAgent.slice(0, 80),
+          payloadJson: JSON.stringify(cleanPayload)
+        });
+        lastSyncedTimestamp = getVNTimeString();
+        updateSyncStatusUI('synced');
+      } catch (err) {
+        console.error('Push Sync Failed:', err);
+        updateSyncStatusUI('error', 'Chưa đẩy được lên Cloud');
+      }
+    }
+
+    function seedInitialSampleData() {
+      const today = getVNDateString();
+      const yesterday = addDaysToDateStr(today, -1);
+      const twoDaysAgo = addDaysToDateStr(today, -2);
+
+      appState.tasks = [
+        {
+          id: 'task_' + Date.now() + '_1',
+          title: 'Ôn tập kiến thức chuyên ngành buổi sáng',
+          description: 'Đọc lại slide bài giảng và tóm tắt ý chính trong 45 phút.',
+          date: today,
+          startTime: '08:00',
+          endTime: '09:00',
+          category: 'Học tập',
+          priority: 'high',
+          repeat: 'daily',
+          completed: true,
+          completedAt: `${today} 08:52:10`
+        },
+        {
+          id: 'task_' + Date.now() + '_2',
+          title: 'Hoàn thiện báo cáo tiến độ công việc tuần',
+          description: 'Tổng hợp số liệu và gửi email cho nhóm trước 11h30.',
+          date: today,
+          startTime: '09:30',
+          endTime: '11:00',
+          category: 'Công việc',
+          priority: 'high',
+          repeat: 'none',
+          completed: false,
+          completedAt: null
+        },
+        {
+          id: 'task_' + Date.now() + '_3',
+          title: 'Chạy bộ & giãn cơ 30 phút',
+          description: 'Duy trì nhịp tim ổn định, uống đủ 2 lít nước trong ngày.',
+          date: today,
+          startTime: '17:30',
+          endTime: '18:15',
+          category: 'Thể thao',
+          priority: 'medium',
+          repeat: 'daily',
+          completed: false,
+          completedAt: null
+        },
+        {
+          id: 'task_' + Date.now() + '_4',
+          title: 'Đọc 20 trang sách phát triển bản thân',
+          description: 'Ghi chú lại 3 bài học áp dụng được ngay.',
+          date: today,
+          startTime: '21:00',
+          endTime: '21:45',
+          category: 'Cá nhân',
+          priority: 'low',
+          repeat: 'none',
+          completed: false,
+          completedAt: null
+        },
+        // Previous 2 days so user immediately sees how streak & charts work (real tasks)
+        {
+          id: 'task_hist_1',
+          title: 'Luyện thuật toán & giải bài tập lập trình',
+          description: 'Hoàn thành 3 bài trên LeetCode.',
+          date: yesterday,
+          startTime: '08:30',
+          endTime: '10:00',
+          category: 'Học tập',
+          priority: 'high',
+          repeat: 'none',
+          completed: true,
+          completedAt: `${yesterday} 09:50:00`
+        },
+        {
+          id: 'task_hist_2',
+          title: 'Tập thể dục buổi chiều',
+          description: 'Cardio nhẹ 30 phút.',
+          date: yesterday,
+          startTime: '17:30',
+          endTime: '18:00',
+          category: 'Thể thao',
+          priority: 'medium',
+          repeat: 'none',
+          completed: true,
+          completedAt: `${yesterday} 17:58:00`
+        },
+        {
+          id: 'task_hist_3',
+          title: 'Lập kế hoạch mục tiêu tháng mới',
+          description: 'Chia nhỏ KPI theo từng tuần.',
+          date: twoDaysAgo,
+          startTime: '09:00',
+          endTime: '10:30',
+          category: 'Công việc',
+          priority: 'high',
+          repeat: 'none',
+          completed: true,
+          completedAt: `${twoDaysAgo} 10:15:00`
+        }
+      ];
+
+      recalculateAttendanceAndStreak(false);
+      saveState();
+    }
+
+    // Generate recurring tasks for today if a template task repeats
+    function processRecurringTasks() {
+      const today = getVNDateString();
+      const todayObj = new Date(today + 'T00:00:00');
+      const existingKeys = new Set(appState.tasks.map(t => `${t.title}__${t.date}`));
+
+      const recurringTemplates = appState.tasks.filter(t => t.repeat && t.repeat !== 'none' && t.date < today);
+      const uniqueTemplates = new Map();
+      recurringTemplates.forEach(t => {
+        if (!uniqueTemplates.has(t.title) || uniqueTemplates.get(t.title).date < t.date) {
+          uniqueTemplates.set(t.title, t);
+        }
+      });
+
+      let added = false;
+      uniqueTemplates.forEach(tpl => {
+        const key = `${tpl.title}__${today}`;
+        if (existingKeys.has(key)) return;
+
+        const tplDateObj = new Date(tpl.date + 'T00:00:00');
+        let shouldCreate = false;
+        if (tpl.repeat === 'daily') {
+          shouldCreate = true;
+        } else if (tpl.repeat === 'weekly' && tplDateObj.getDay() === todayObj.getDay()) {
+          shouldCreate = true;
+        } else if (tpl.repeat === 'monthly' && tplDateObj.getDate() === todayObj.getDate()) {
+          shouldCreate = true;
+        }
+
+        if (shouldCreate) {
+          appState.tasks.push({
+            ...tpl,
+            id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            date: today,
+            completed: false,
+            completedAt: null
+          });
+          added = true;
+        }
+      });
+
+      if (added) saveState();
+    }
+
+    // =========================================================================
+    // 3. STREAK & ATTENDANCE ENGINE (NO DUPLICATE COUNTING, ACCURATE HISTORY)
+    // =========================================================================
+    function recalculateAttendanceAndStreak(notifyMilestone = true) {
+      const today = getVNDateString();
+      const yesterday = addDaysToDateStr(today, -1);
+
+      // Group tasks by date
+      const tasksByDate = {};
+      appState.tasks.forEach(t => {
+        if (!tasksByDate[t.date]) tasksByDate[t.date] = [];
+        tasksByDate[t.date].push(t);
+      });
+
+      const newHistory = {};
+      const activeDates = [];
+
+      Object.keys(tasksByDate).sort().forEach(dateStr => {
+        const list = tasksByDate[dateStr];
+        const completedList = list.filter(t => t.completed);
+        const total = list.length;
+        const done = completedList.length;
+        const progress = total > 0 ? Math.round((done / total) * 100) : 0;
+        const checkedIn = done >= 1; // Rule: at least 1 completed task in a day counts as check-in
+
+        newHistory[dateStr] = {
+          date: dateStr,
+          checkedIn,
+          completedCount: done,
+          totalCount: total,
+          progress,
+          completedTasks: completedList.map(t => ({
+            id: t.id,
+            title: t.title,
+            category: t.category,
+            completedAt: t.completedAt
+          }))
+        };
+
+        if (checkedIn) {
+          activeDates.push(dateStr);
+        }
+      });
+
+      appState.attendanceHistory = newHistory;
+
+      // Calculate Longest Streak across all activeDates
+      let longest = 0;
+      let tempStreak = 0;
+      let prevDate = null;
+
+      activeDates.forEach(d => {
+        if (!prevDate) {
+          tempStreak = 1;
+        } else {
+          const expectedNext = addDaysToDateStr(prevDate, 1);
+          if (d === expectedNext) {
+            tempStreak += 1;
+          } else {
+            tempStreak = 1;
+          }
+        }
+        if (tempStreak > longest) longest = tempStreak;
+        prevDate = d;
+      });
+
+      // Calculate Current Streak (must include today or yesterday to remain active)
+      let current = 0;
+      const activeSet = new Set(activeDates);
+      if (activeSet.has(today)) {
+        let cursor = today;
+        while (activeSet.has(cursor)) {
+          current++;
+          cursor = addDaysToDateStr(cursor, -1);
+        }
+      } else if (activeSet.has(yesterday)) {
+        let cursor = yesterday;
+        while (activeSet.has(cursor)) {
+          current++;
+          cursor = addDaysToDateStr(cursor, -1);
+        }
+      } else {
+        current = 0;
+      }
+
+      const prevCurrent = appState.streak.current;
+      appState.streak = {
+        current,
+        longest: Math.max(longest, current),
+        lastActiveDate: activeDates.length ? activeDates[activeDates.length - 1] : null
+      };
+
+      // Check Streak Milestones: 3, 7, 14, 30, 60, 100
+      const milestones = [3, 7, 14, 30, 60, 100];
+      milestones.forEach(m => {
+        if (current >= m && !appState.unlockedMilestones.includes(m)) {
+          appState.unlockedMilestones.push(m);
+          if (notifyMilestone) {
+            showToast(`🔥 Chúc mừng! Bạn đã đạt cột mốc ${m} ngày điểm danh liên tiếp!`, 'milestone');
+          }
+        }
+      });
+
+      updateGlobalHeaderIndicators();
+      saveState();
+    }
+
+    function updateGlobalHeaderIndicators() {
+      const today = getVNDateString();
+      const todayRecord = appState.attendanceHistory[today];
+      const streakVal = appState.streak.current;
+
+      const sidebarStreak = document.getElementById('sidebarStreakVal');
+      const mobileStreak = document.getElementById('mobileStreakBadge');
+      if (sidebarStreak) sidebarStreak.textContent = streakVal;
+      if (mobileStreak) mobileStreak.textContent = streakVal;
+
+      const pill = document.getElementById('todayCheckinStatusPill');
+      if (pill) {
+        if (todayRecord && todayRecord.checkedIn) {
+          pill.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+          pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Đã điểm danh hôm nay (${todayRecord.completedCount}/${todayRecord.totalCount})</span>`;
+        } else {
+          pill.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 bg-amber-500/10 text-amber-300 border border-amber-500/25';
+          pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Chưa điểm danh hôm nay</span>`;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 4. TASK CRUD & CHECK-IN TOGGLE
+    // =========================================================================
+    function toggleTaskCompletion(taskId, checkboxEl) {
+      const task = appState.tasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      const wasCompleted = task.completed;
+      task.completed = !wasCompleted;
+
+      if (task.completed) {
+        task.completedAt = `${getVNDateString()} ${getVNTimeString()}`;
+        if (checkboxEl) {
+          const card = checkboxEl.closest('.task-row-item');
+          if (card) card.classList.add('task-completed-anim');
+        }
+        showToast(`✔ Đã hoàn thành: "${task.title}"`, 'success');
+      } else {
+        task.completedAt = null;
+        showToast(`↩ Đã bỏ đánh dấu hoàn thành nhiệm vụ`, 'info');
+      }
+
+      recalculateAttendanceAndStreak(true);
+      renderCurrentPage();
+    }
+
+    function openTaskModal(taskId = null, defaultDate = null) {
+      const modal = document.getElementById('taskModal');
+      const form = document.getElementById('taskForm');
+      form.reset();
+
+      if (taskId) {
+        const task = appState.tasks.find(t => t.id === taskId);
+        if (!task) return;
+        document.getElementById('modalTitle').textContent = 'Chỉnh Sửa Nhiệm Vụ';
+        document.getElementById('taskIdInput').value = task.id;
+        document.getElementById('taskTitleInput').value = task.title;
+        document.getElementById('taskDescInput').value = task.description || '';
+        document.getElementById('taskDateInput').value = task.date;
+        document.getElementById('taskStartInput').value = task.startTime || '08:00';
+        document.getElementById('taskEndInput').value = task.endTime || '09:00';
+        document.getElementById('taskCategoryInput').value = task.category || 'Học tập';
+        document.getElementById('taskPriorityInput').value = task.priority || 'medium';
+        document.getElementById('taskRepeatInput').value = task.repeat || 'none';
+      } else {
+        document.getElementById('modalTitle').textContent = 'Tạo Nhiệm Vụ Mới';
+        document.getElementById('taskIdInput').value = '';
+        document.getElementById('taskDateInput').value = defaultDate || getVNDateString();
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('taskTitleInput').focus();
+    }
+
+    function closeTaskModal() {
+      const modal = document.getElementById('taskModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('taskForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const id = document.getElementById('taskIdInput').value;
+      const title = document.getElementById('taskTitleInput').value.trim();
+      if (!title) return;
+
+      const payload = {
+        title,
+        description: document.getElementById('taskDescInput').value.trim(),
+        date: document.getElementById('taskDateInput').value,
+        startTime: document.getElementById('taskStartInput').value,
+        endTime: document.getElementById('taskEndInput').value,
+        category: document.getElementById('taskCategoryInput').value,
+        priority: document.getElementById('taskPriorityInput').value,
+        repeat: document.getElementById('taskRepeatInput').value
+      };
+
+      if (id) {
+        const idx = appState.tasks.findIndex(t => t.id === id);
+        if (idx !== -1) {
+          appState.tasks[idx] = { ...appState.tasks[idx], ...payload };
+          showToast('Đã cập nhật nhiệm vụ thành công!', 'success');
+        }
+      } else {
+        appState.tasks.push({
+          id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          ...payload,
+          completed: false,
+          completedAt: null
+        });
+        showToast('Đã thêm nhiệm vụ mới vào lịch trình!', 'success');
+      }
+
+      recalculateAttendanceAndStreak(false);
+      closeTaskModal();
+      renderCurrentPage();
+    });
+
+    function deleteTask(taskId) {
+      showConfirmModal(
+        'Xóa nhiệm vụ',
+        'Bạn có chắc muốn xóa nhiệm vụ này khỏi hệ thống? Tiến độ của ngày tương ứng sẽ được tính lại.',
+        () => {
+          appState.tasks = appState.tasks.filter(t => t.id !== taskId);
+          recalculateAttendanceAndStreak(false);
+          renderCurrentPage();
+          showToast('Đã xóa nhiệm vụ', 'info');
+        }
+      );
+    }
+
+    // =========================================================================
+    // 5. UI HELPERS (BADGES, TOASTS, CUSTOM CONFIRM)
+    // =========================================================================
+    function getCategoryBadge(cat) {
+      const map = {
+        'Học tập': 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+        'Công việc': 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+        'Cá nhân': 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+        'Thể thao': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        'Dự án': 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+      };
+      const cls = map[cat] || 'bg-gray-700/40 text-gray-300 border-gray-600/40';
+      return `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${cls}">${cat}</span>`;
+    }
+
+    function getPriorityBadge(prio) {
+      if (prio === 'high') return `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/25">Cao</span>`;
+      if (prio === 'low') return `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Thấp</span>`;
+      return `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25">Trung bình</span>`;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-[#111827] border-emerald-500/50 text-emerald-200',
+        milestone: 'bg-gradient-to-r from-orange-950 to-[#111827] border-orange-500/70 text-orange-200',
+        error: 'bg-[#111827] border-rose-500/50 text-rose-200',
+        info: 'bg-[#111827] border-blue-500/50 text-blue-200'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function showConfirmModal(title, message, onConfirm) {
+      const modal = document.getElementById('confirmModal');
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const okBtn = document.getElementById('confirmOkBtn');
+      const cancelBtn = document.getElementById('confirmCancelBtn');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      okBtn.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+      cancelBtn.onclick = cleanup;
+    }
+
+    function renderTaskCardHTML(task, showDate = false) {
+      const repeatLabels = { daily: 'Hàng ngày', weekly: 'Hàng tuần', monthly: 'Hàng tháng' };
+      return `
+        <div class="task-row-item group p-4 rounded-2xl bg-[#111827] border ${task.completed ? 'border-emerald-500/25 bg-[#0F1722]' : 'border-gray-800 hover:border-blue-500/40'} transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start gap-3.5 min-w-0">
+            <input type="checkbox" class="task-checkbox mt-0.5" ${task.completed ? 'checked' : ''} onchange="toggleTaskCompletion('${task.id}', this)" aria-label="Điểm danh hoàn thành" />
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="font-semibold text-sm sm:text-base ${task.completed ? 'line-through text-gray-500' : 'text-gray-100'} transition-colors">${escapeHTML(task.title)}</h4>
+                ${getCategoryBadge(task.category)}
+                ${getPriorityBadge(task.priority)}
+                ${task.repeat && task.repeat !== 'none' ? `<span class="px-2 py-0.5 rounded-md text-[11px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">↻ ${repeatLabels[task.repeat]}</span>` : ''}
+              </div>
+              ${task.description ? `<p class="text-xs text-gray-400 mt-1 line-clamp-2">${escapeHTML(task.description)}</p>` : ''}
+              <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-gray-400 font-mono">
+                ${showDate ? `<span class="text-blue-400">📅 ${formatDisplayDate(task.date)}</span>` : ''}
+                <span>⏰ ${task.startTime || '--:--'} - ${task.endTime || '--:--'}</span>
+                ${task.completed && task.completedAt ? `<span class="text-emerald-400">✔ Xong lúc ${task.completedAt.split(' ')[1]}</span>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+            <button onclick="openTaskModal('${task.id}')" class="p-2 rounded-lg text-gray-400 hover:text-blue-400 hover:bg-blue-500/10 transition" title="Chỉnh sửa">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+            </button>
+            <button onclick="deleteTask('${task.id}')" class="p-2 rounded-lg text-gray-400 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Xóa">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function escapeHTML(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // =========================================================================
+    // 6. PAGE RENDERERS (ALL 7 PAGES)
+    // =========================================================================
+    function renderCurrentPage() {
+      const container = document.getElementById('appContent');
+      const titleEl = document.getElementById('pageHeaderTitle');
+
+      // Destroy old charts before re-rendering
+      Object.values(chartInstances).forEach(ch => { if (ch && ch.destroy) ch.destroy(); });
+      chartInstances = {};
+
+      const titles = {
+        dashboard: 'Dashboard Tổng Quan',
+        schedule: 'My Schedule — Lịch Trình Cá Nhân',
+        tasks: 'Tasks — Danh Sách Nhiệm Vụ',
+        attendance: 'Attendance — Điểm Danh & Lịch Sử',
+        statistics: 'Statistics — Biểu Đồ Tiến Trình',
+        achievements: 'Achievements — Thành Tích & Huy Hiệu',
+        settings: 'Settings — Cài Đặt & Sao Lưu'
+      };
+      if (titleEl) titleEl.textContent = titles[currentPage] || 'ZenCheck';
+
+      switch (currentPage) {
+        case 'dashboard': renderDashboard(container); break;
+        case 'schedule': renderSchedule(container); break;
+        case 'tasks': renderTasksPage(container); break;
+        case 'attendance': renderAttendancePage(container); break;
+        case 'statistics': renderStatisticsPage(container); break;
+        case 'achievements': renderAchievementsPage(container); break;
+        case 'settings': renderSettingsPage(container); break;
+      }
+    }
+
+    // --- PAGE 1: DASHBOARD ---
+    function renderDashboard(container) {
+      const today = getVNDateString();
+      const todayTasks = appState.tasks
+        .filter(t => t.date === today)
+        .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+
+      const totalToday = todayTasks.length;
+      const doneToday = todayTasks.filter(t => t.completed).length;
+      const pendingToday = totalToday - doneToday;
+      const pctToday = totalToday > 0 ? Math.round((doneToday / totalToday) * 100) : 0;
+
+      const totalCheckedDays = Object.values(appState.attendanceHistory).filter(d => d.checkedIn).length;
+      const upcomingTasks = todayTasks.filter(t => !t.completed);
+
+      // Next milestone progress
+      const milestones = [3, 7, 14, 30, 60, 100];
+      const nextMilestone = milestones.find(m => m > appState.streak.current) || 100;
+      const milestonePct = Math.min(100, Math.round((appState.streak.current / nextMilestone) * 100));
+
+      container.innerHTML = `
+        <div class="page-section space-y-6">
+          <!-- Welcome & Progress Hero -->
+          <div class="rounded-2xl bg-gradient-to-r from-[#111827] via-[#131C31] to-[#0F172A] border border-blue-500/25 p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div class="space-y-2 max-w-xl">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/15 text-blue-300 text-xs font-semibold border border-blue-500/25">
+                <span>📅 Hôm nay: ${formatDisplayDate(today)}</span>
+              </div>
+              <h3 class="text-2xl font-bold text-white">Xin chào, ${escapeHTML(appState.settings.userName)}! 👋</h3>
+              <p class="text-sm text-gray-400">
+                ${doneToday > 0
+                  ? `Tuyệt vời! Bạn đã hoàn thành <strong class="text-cyan-400">${doneToday}/${totalToday}</strong> nhiệm vụ hôm nay và giữ vững chuỗi điểm danh.`
+                  : `Hoàn thành ít nhất <strong class="text-blue-400">1 nhiệm vụ</strong> hôm nay để điểm danh và duy trì ngọn lửa Streak!`}
+              </p>
+              <div class="pt-2">
+                <div class="flex justify-between text-xs font-semibold mb-1.5">
+                  <span class="text-gray-300">Tiến độ mục tiêu hôm nay</span>
+                  <span class="text-cyan-400 font-mono">${pctToday}%</span>
+                </div>
+                <div class="w-full h-3 bg-gray-800 rounded-full overflow-hidden p-0.5">
+                  <div class="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-500" style="width: ${pctToday}%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Streak Banner Box -->
+            <div class="bg-[#0B0F19]/80 border border-orange-500/30 rounded-2xl p-5 flex items-center gap-4 shrink-0">
+              <div class="w-14 h-14 rounded-2xl bg-orange-500/15 flex items-center justify-center text-3xl flame-active">🔥</div>
+              <div>
+                <div class="text-xs uppercase tracking-wider text-orange-300/80 font-semibold">Chuỗi Streak hiện tại</div>
+                <div class="text-3xl font-extrabold text-white font-mono mt-0.5">${appState.streak.current} <span class="text-sm font-normal text-gray-400">ngày</span></div>
+                <div class="text-xs text-gray-400 mt-1">Mốc tiếp theo: <span class="text-orange-300 font-semibold">${nextMilestone} ngày</span> (${milestonePct}%)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 7 Stat Cards Grid -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div class="stat-card rounded-2xl p-4">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-gray-400">Tổng việc hôm nay</span>
+                <span class="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center text-sm">📋</span>
+              </div>
+              <div class="text-2xl sm:text-3xl font-extrabold text-white mt-3 font-mono">${totalToday}</div>
+              <div class="text-[11px] text-gray-500 mt-1">Nhiệm vụ đã lên lịch</div>
+            </div>
+
+            <div class="stat-card rounded-2xl p-4">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-gray-400">Đã hoàn thành</span>
+                <span class="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-sm">✅</span>
+              </div>
+              <div class="text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-3 font-mono">${doneToday}</div>
+              <div class="text-[11px] text-gray-500 mt-1">Đã tích điểm danh</div>
+            </div>
+
+            <div class="stat-card rounded-2xl p-4">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-gray-400">Chưa hoàn thành</span>
+                <span class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center text-sm">⏳</span>
+              </div>
+              <div class="text-2xl sm:text-3xl font-extrabold text-amber-400 mt-3 font-mono">${pendingToday}</div>
+              <div class="text-[11px] text-gray-500 mt-1">Đang chờ xử lý</div>
+            </div>
+
+            <div class="stat-card rounded-2xl p-4">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-gray-400">Tiến độ hôm nay</span>
+                <span class="w-8 h-8 rounded-lg bg-cyan-500/15 text-cyan-400 flex items-center justify-center text-sm">📈</span>
+              </div>
+              <div class="text-2xl sm:text-3xl font-extrabold text-cyan-400 mt-3 font-mono">${pctToday}%</div>
+              <div class="text-[11px] text-gray-500 mt-1">Tỷ lệ hoàn thành</div>
+            </div>
+
+            <div class="stat-card rounded-2xl p-4">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-gray-400">Chuỗi liên tiếp</span>
+                <span class="w-8 h-8 rounded-lg bg-orange-500/15 text-orange-400 flex items-center justify-center text-sm">🔥</span>
+              </div>
+              <div class="text-2xl sm:text-3xl font-extrabold text-orange-400 mt-3 font-mono">${appState.streak.current}</div>
+              <div class="text-[11px] text-gray-500 mt-1">Ngày liên tục</div>
+            </div>
+
+            <div class="stat-card rounded-2xl p-4">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-gray-400">Kỷ lục chuỗi</span>
+                <span class="w-8 h-8 rounded-lg bg-purple-500/15 text-purple-400 flex items-center justify-center text-sm">🏆</span>
+              </div>
+              <div class="text-2xl sm:text-3xl font-extrabold text-purple-400 mt-3 font-mono">${appState.streak.longest}</div>
+              <div class="text-[11px] text-gray-500 mt-1">Chuỗi dài nhất</div>
+            </div>
+
+            <div class="stat-card rounded-2xl p-4 col-span-2 sm:col-span-1 lg:col-span-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-gray-400">Tổng ngày đã điểm danh</span>
+                <span class="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-400 flex items-center justify-center text-sm">🗓️</span>
+              </div>
+              <div class="flex items-baseline gap-3 mt-3">
+                <div class="text-2xl sm:text-3xl font-extrabold text-white font-mono">${totalCheckedDays}</div>
+                <span class="text-xs text-gray-400">ngày tích lũy trên hệ thống</span>
+              </div>
+              <div class="text-[11px] text-gray-500 mt-1">Mỗi ngày hoàn thành ≥ 1 việc được tính 1 ngày điểm danh</div>
+            </div>
+          </div>
+
+          <!-- Two Columns: Today's Checklist + Upcoming Schedule -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                  <span>✅ Điểm danh nhiệm vụ hôm nay</span>
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-gray-800 text-gray-300 font-mono">${doneToday}/${totalToday}</span>
+                </h3>
+                <button onclick="openTaskModal()" class="text-xs font-semibold text-blue-400 hover:text-blue-300">+ Thêm nhanh</button>
+              </div>
+              <div class="space-y-3">
+                ${todayTasks.length > 0
+                  ? todayTasks.map(t => renderTaskCardHTML(t, false)).join('')
+                  : `<div class="p-8 rounded-2xl bg-[#111827] border border-dashed border-gray-700 text-center">
+                      <p class="text-gray-400 text-sm">Chưa có nhiệm vụ nào cho hôm nay.</p>
+                      <button onclick="openTaskModal()" class="mt-3 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">Tạo nhiệm vụ đầu tiên</button>
+                    </div>`
+                }
+              </div>
+            </div>
+
+            <!-- Upcoming Schedule Sidebar Widget -->
+            <div class="space-y-3">
+              <h3 class="text-base font-bold text-white">⏰ Lịch trình sắp tới</h3>
+              <div class="bg-[#111827] border border-gray-800 rounded-2xl p-4 space-y-3">
+                ${upcomingTasks.length > 0
+                  ? upcomingTasks.map(t => `
+                    <div class="p-3 rounded-xl bg-[#0B0F19] border border-gray-800/90 flex items-start gap-3">
+                      <div class="px-2 py-1 rounded-lg bg-blue-500/15 text-blue-300 font-mono text-xs font-bold shrink-0">
+                        ${t.startTime || 'All day'}
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-sm font-semibold text-gray-200 truncate">${escapeHTML(t.title)}</div>
+                        <div class="text-xs text-gray-500 mt-0.5">${t.category} • Đến ${t.endTime || '--:--'}</div>
+                      </div>
+                    </div>
+                  `).join('')
+                  : `<div class="text-center py-6 text-xs text-gray-400">🎉 Bạn đã hoàn thành hết lịch trình hôm nay!</div>`
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 2: MY SCHEDULE ---
+    let scheduleSelectedDate = getVNDateString();
+    function renderSchedule(container) {
+      const dayTasks = appState.tasks
+        .filter(t => t.date === scheduleSelectedDate)
+        .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+
+      // Generate 7-day strip around scheduleSelectedDate
+      const stripDays = [];
+      for (let i = -3; i <= 3; i++) {
+        const dStr = addDaysToDateStr(scheduleSelectedDate, i);
+        const dt = new Date(dStr + 'T00:00:00');
+        const wd = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][dt.getDay()];
+        stripDays.push({ dateStr: dStr, dayNum: dStr.slice(8, 10), wd });
+      }
+
+      container.innerHTML = `
+        <div class="page-section space-y-6">
+          <div class="bg-[#111827] border border-gray-800 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h3 class="text-lg font-bold text-white">Lịch Trình Theo Khung Giờ</h3>
+              <p class="text-xs text-gray-400 mt-0.5">Chọn ngày để xem chi tiết lịch trình hoặc thêm nhiệm vụ mới</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button onclick="scheduleSelectedDate = getVNDateString(); renderCurrentPage();" class="px-3 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200">Hôm nay</button>
+              <input type="date" value="${scheduleSelectedDate}" onchange="scheduleSelectedDate = this.value; renderCurrentPage();" class="px-3 py-2 rounded-xl bg-[#0B0F19] border border-gray-700 text-sm text-white focus:outline-none focus:border-blue-500" />
+              <button onclick="openTaskModal(null, '${scheduleSelectedDate}')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">+ Thêm lịch</button>
+            </div>
+          </div>
+
+          <!-- 7-Day Quick Selector -->
+          <div class="grid grid-cols-7 gap-2">
+            ${stripDays.map(d => {
+              const isSelected = d.dateStr === scheduleSelectedDate;
+              const isToday = d.dateStr === getVNDateString();
+              const hasDone = appState.attendanceHistory[d.dateStr]?.checkedIn;
+              return `
+                <button onclick="scheduleSelectedDate='${d.dateStr}'; renderCurrentPage();" class="p-3 rounded-2xl border text-center transition-all ${isSelected ? 'bg-blue-600/20 border-blue-500 text-white shadow-lg shadow-blue-500/10' : 'bg-[#111827] border-gray-800 text-gray-400 hover:border-gray-700'}">
+                  <div class="text-[11px] font-medium ${isToday ? 'text-cyan-400 font-bold' : ''}">${isToday ? 'Hôm nay' : d.wd}</div>
+                  <div class="text-lg font-extrabold font-mono mt-1">${d.dayNum}</div>
+                  <div class="mt-1.5 flex justify-center">
+                    <span class="w-1.5 h-1.5 rounded-full ${hasDone ? 'bg-emerald-400' : 'bg-gray-700'}"></span>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Timeline View -->
+          <div class="space-y-3">
+            ${dayTasks.length > 0
+              ? dayTasks.map(t => `
+                <div class="flex gap-4 items-stretch">
+                  <div class="w-20 sm:w-24 shrink-0 flex flex-col items-end justify-center pr-3 border-r-2 ${t.completed ? 'border-emerald-500' : 'border-blue-500/50'} font-mono text-xs">
+                    <span class="font-bold text-gray-200">${t.startTime || '--:--'}</span>
+                    <span class="text-gray-500">${t.endTime || '--:--'}</span>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    ${renderTaskCardHTML(t, false)}
+                  </div>
+                </div>
+              `).join('')
+              : `<div class="p-10 rounded-2xl bg-[#111827] border border-dashed border-gray-800 text-center space-y-3">
+                  <div class="text-3xl">🗓️</div>
+                  <p class="text-sm text-gray-400">Không có lịch trình nào vào ngày <strong class="text-white">${formatDisplayDate(scheduleSelectedDate)}</strong>.</p>
+                  <button onclick="openTaskModal(null, '${scheduleSelectedDate}')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">+ Lên lịch cho ngày này</button>
+                </div>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 3: TASKS (ALL TASKS WITH FILTER & SEARCH) ---
+    let taskFilterStatus = 'all';
+    let taskFilterCategory = 'all';
+    let taskSearchQuery = '';
+
+    function renderTasksPage(container) {
+      let filtered = [...appState.tasks];
+      if (taskFilterStatus === 'completed') filtered = filtered.filter(t => t.completed);
+      if (taskFilterStatus === 'pending') filtered = filtered.filter(t => !t.completed);
+      if (taskFilterCategory !== 'all') filtered = filtered.filter(t => t.category === taskFilterCategory);
+      if (taskSearchQuery.trim()) {
+        const q = taskSearchQuery.toLowerCase();
+        filtered = filtered.filter(t => t.title.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q));
+      }
+
+      filtered.sort((a, b) => b.date.localeCompare(a.date) || (a.startTime || '').localeCompare(b.startTime || ''));
+
+      container.innerHTML = `
+        <div class="page-section space-y-5">
+          <!-- Filter Bar -->
+          <div class="bg-[#111827] border border-gray-800 rounded-2xl p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+            <div class="flex flex-wrap gap-2">
+              <button onclick="taskFilterStatus='all'; renderCurrentPage();" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${taskFilterStatus === 'all' ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-white'}">Tất cả (${appState.tasks.length})</button>
+              <button onclick="taskFilterStatus='pending'; renderCurrentPage();" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${taskFilterStatus === 'pending' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-gray-800 text-gray-400 hover:text-white'}">Chưa xong</button>
+              <button onclick="taskFilterStatus='completed'; renderCurrentPage();" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${taskFilterStatus === 'completed' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-gray-800 text-gray-400 hover:text-white'}">Đã hoàn thành</button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <select onchange="taskFilterCategory=this.value; renderCurrentPage();" class="px-3 py-2 rounded-xl bg-[#0B0F19] border border-gray-700 text-xs text-gray-200 focus:outline-none">
+                <option value="all" ${taskFilterCategory === 'all' ? 'selected' : ''}>Tất cả phân loại</option>
+                <option value="Học tập" ${taskFilterCategory === 'Học tập' ? 'selected' : ''}>📚 Học tập</option>
+                <option value="Công việc" ${taskFilterCategory === 'Công việc' ? 'selected' : ''}>💼 Công việc</option>
+                <option value="Cá nhân" ${taskFilterCategory === 'Cá nhân' ? 'selected' : ''}>🌱 Cá nhân</option>
+                <option value="Thể thao" ${taskFilterCategory === 'Thể thao' ? 'selected' : ''}>🏃 Thể thao</option>
+                <option value="Dự án" ${taskFilterCategory === 'Dự án' ? 'selected' : ''}>💻 Dự án</option>
+              </select>
+              <input type="text" value="${escapeHTML(taskSearchQuery)}" oninput="taskSearchQuery=this.value; renderCurrentPage();" placeholder="Tìm tên nhiệm vụ..." class="px-3.5 py-2 rounded-xl bg-[#0B0F19] border border-gray-700 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+
+          <!-- Task List -->
+          <div class="space-y-3">
+            ${filtered.length > 0
+              ? filtered.map(t => renderTaskCardHTML(t, true)).join('')
+              : `<div class="p-10 rounded-2xl bg-[#111827] border border-gray-800 text-center text-sm text-gray-400">Không tìm thấy nhiệm vụ phù hợp với bộ lọc hiện tại.</div>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 4: ATTENDANCE HISTORY (INTERACTIVE CALENDAR) ---
+    function renderAttendancePage(container) {
+      const year = calendarViewMonth.getFullYear();
+      const month = calendarViewMonth.getMonth();
+      const firstDay = new Date(year, month, 1).getDay(); // 0=Sun
+      const startOffset = (firstDay + 6) % 7; // Monday = 0
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const today = getVNDateString();
+
+      const selectedRecord = appState.attendanceHistory[selectedCalendarDate];
+      const selectedDayTasks = appState.tasks.filter(t => t.date === selectedCalendarDate);
+
+      let calendarCells = '';
+      for (let i = 0; i < startOffset; i++) {
+        calendarCells += `<div class="h-14 sm:h-16 rounded-xl bg-[#0B0F19]/40 border border-gray-800/40"></div>`;
+      }
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const rec = appState.attendanceHistory[dStr];
+        const isSelected = dStr === selectedCalendarDate;
+        const isToday = dStr === today;
+        const isPast = dStr < today;
+
+        let statusDot = '';
+        let bgClass = 'bg-[#0B0F19] border-gray-800 hover:border-gray-600';
+
+        if (rec && rec.checkedIn) {
+          bgClass = 'bg-emerald-500/10 border-emerald-500/40 hover:border-emerald-400';
+          statusDot = `<span class="text-[10px] font-bold text-emerald-400">✔ ${rec.completedCount}/${rec.totalCount}</span>`;
+        } else if (isPast && rec && rec.totalCount > 0 && !rec.checkedIn) {
+          bgClass = 'bg-rose-500/10 border-rose-500/30';
+          statusDot = `<span class="text-[10px] text-rose-400">Bỏ lỡ</span>`;
+        }
+
+        if (isSelected) {
+          bgClass += ' ring-2 ring-blue-500';
+        }
+
+        calendarCells += `
+          <button onclick="selectedCalendarDate='${dStr}'; renderCurrentPage();" class="h-14 sm:h-16 p-2 rounded-xl border ${bgClass} flex flex-col justify-between items-start transition text-left">
+            <span class="text-xs font-mono font-bold ${isToday ? 'px-1.5 py-0.5 rounded bg-blue-600 text-white' : 'text-gray-300'}">${d}</span>
+            ${statusDot}
+          </button>
+        `;
+      }
+
+      container.innerHTML = `
+        <div class="page-section grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Calendar Column -->
+          <div class="lg:col-span-2 bg-[#111827] border border-gray-800 rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-bold text-white">Lịch Điểm Danh Tháng ${month + 1}/${year}</h3>
+                <p class="text-xs text-gray-400">Nhấn vào từng ngày để xem chi tiết lịch sử hoàn thành</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="calendarViewMonth.setMonth(calendarViewMonth.getMonth()-1); renderCurrentPage();" class="p-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300">◀</button>
+                <button onclick="calendarViewMonth = new Date(getVNDateString()+'T00:00:00'); selectedCalendarDate=getVNDateString(); renderCurrentPage();" class="px-3 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200">Hiện tại</button>
+                <button onclick="calendarViewMonth.setMonth(calendarViewMonth.getMonth()+1); renderCurrentPage();" class="p-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300">▶</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-7 gap-2 text-center text-xs font-semibold text-gray-400 pt-2">
+              <div>T2</div><div>T3</div><div>T4</div><div>T5</div><div>T6</div><div>T7</div><div class="text-rose-400">CN</div>
+            </div>
+
+            <div class="grid grid-cols-7 gap-2">
+              ${calendarCells}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-4 pt-2 text-xs text-gray-400 border-t border-gray-800">
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500/30 border border-emerald-500"></span> Đã điểm danh</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500/30 border border-rose-500"></span> Ngày bỏ lỡ</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#0B0F19] border border-gray-700"></span> Không có nhiệm vụ</span>
+            </div>
+          </div>
+
+          <!-- Selected Day Detail Panel -->
+          <div class="bg-[#111827] border border-gray-800 rounded-2xl p-5 space-y-4">
+            <div class="pb-3 border-b border-gray-800 flex items-center justify-between">
+              <div>
+                <div class="text-xs text-gray-400">Chi tiết ngày</div>
+                <h4 class="text-lg font-bold text-white font-mono">${formatDisplayDate(selectedCalendarDate)}</h4>
+              </div>
+              ${selectedRecord && selectedRecord.checkedIn
+                ? `<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">✔ Đã điểm danh</span>`
+                : `<span class="px-3 py-1 rounded-full text-xs font-bold bg-gray-800 text-gray-400">Chưa điểm danh</span>`
+              }
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div class="p-3 rounded-xl bg-[#0B0F19] border border-gray-800">
+                <div class="text-xs text-gray-400">Hoàn thành</div>
+                <div class="text-xl font-extrabold text-emerald-400 font-mono mt-1">${selectedRecord ? selectedRecord.completedCount : 0} / ${selectedDayTasks.length}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[#0B0F19] border border-gray-800">
+                <div class="text-xs text-gray-400">Tổng tiến độ</div>
+                <div class="text-xl font-extrabold text-cyan-400 font-mono mt-1">${selectedRecord ? selectedRecord.progress : 0}%</div>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="text-xs font-semibold uppercase tracking-wider text-gray-400">Danh sách nhiệm vụ trong ngày</div>
+              ${selectedDayTasks.length > 0
+                ? selectedDayTasks.map(t => `
+                  <div class="p-3 rounded-xl bg-[#0B0F19] border border-gray-800 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold ${t.completed ? 'text-emerald-300 line-through' : 'text-gray-200'} truncate">${escapeHTML(t.title)}</div>
+                      <div class="text-[11px] text-gray-500 mt-0.5">${t.category} • ${t.completedAt ? 'Xong ' + t.completedAt.split(' ')[1] : 'Chưa xong'}</div>
+                    </div>
+                    <input type="checkbox" class="task-checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTaskCompletion('${t.id}', this)" />
+                  </div>
+                `).join('')
+                : `<p class="text-xs text-gray-500 py-4 text-center">Không có nhiệm vụ nào được ghi nhận trong ngày này.</p>`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 5: STATISTICS (CHART.JS + GITHUB CONTRIBUTION HEATMAP) ---
+    function renderStatisticsPage(container) {
+      const today = getVNDateString();
+
+      // Determine range days
+      let rangeDays = statsFilterDays;
+      if (rangeDays === 'all') {
+        const allDates = appState.tasks.map(t => t.date).sort();
+        if (allDates.length > 0) {
+          const diffMs = new Date(today) - new Date(allDates[0]);
+          rangeDays = Math.max(7, Math.ceil(diffMs / 86400000) + 1);
+        } else {
+          rangeDays = 30;
+        }
+      }
+
+      // Build series for filtered range
+      const rangeLabels = [];
+      const rangeCompletedCounts = [];
+      const rangeProgressPcts = [];
+      let totalCompletedInRange = 0;
+      let totalPendingInRange = 0;
+
+      for (let i = rangeDays - 1; i >= 0; i--) {
+        const dStr = addDaysToDateStr(today, -i);
+        const rec = appState.attendanceHistory[dStr];
+        rangeLabels.push(dStr.slice(5).replace('-', '/'));
+        const done = rec ? rec.completedCount : 0;
+        const total = rec ? rec.totalCount : 0;
+        rangeCompletedCounts.push(done);
+        rangeProgressPcts.push(rec ? rec.progress : 0);
+        totalCompletedInRange += done;
+        totalPendingInRange += Math.max(0, total - done);
+      }
+
+      // 7-day line chart data (always last 7 days as requested)
+      const last7Labels = [];
+      const last7Progress = [];
+      for (let i = 6; i >= 0; i--) {
+        const dStr = addDaysToDateStr(today, -i);
+        last7Labels.push(dStr.slice(5).replace('-', '/'));
+        last7Progress.push(appState.attendanceHistory[dStr]?.progress || 0);
+      }
+
+      // Weekly comparison (Last 4 weeks)
+      const weekLabels = ['3 tuần trước', '2 tuần trước', 'Tuần trước', 'Tuần này'];
+      const weekData = [0, 0, 0, 0];
+      for (let w = 0; w < 4; w++) {
+        let sum = 0;
+        for (let d = 0; d < 7; d++) {
+          const offset = -((3 - w) * 7 + (6 - d));
+          const dStr = addDaysToDateStr(today, offset);
+          sum += appState.attendanceHistory[dStr]?.completedCount || 0;
+        }
+        weekData[w] = sum;
+      }
+
+      // GitHub-style Heatmap (Last 20 weeks = 140 days)
+      let heatmapColsHTML = '';
+      const totalWeeks = 20;
+      const startHeatmapDate = addDaysToDateStr(today, -(totalWeeks * 7 - 1));
+      for (let w = 0; w < totalWeeks; w++) {
+        let colCells = '';
+        for (let d = 0; d < 7; d++) {
+          const dStr = addDaysToDateStr(startHeatmapDate, w * 7 + d);
+          const count = appState.attendanceHistory[dStr]?.completedCount || 0;
+          let colorClass = 'bg-gray-800/80';
+          if (count === 1) colorClass = 'bg-cyan-900';
+          else if (count === 2) colorClass = 'bg-cyan-700';
+          else if (count === 3) colorClass = 'bg-blue-500';
+          else if (count >= 4) colorClass = 'bg-cyan-400';
+
+          colCells += `<div class="heatmap-cell ${colorClass}" title="${formatDisplayDate(dStr)}: ${count} nhiệm vụ hoàn thành"></div>`;
+        }
+        heatmapColsHTML += `<div class="flex flex-col gap-1">${colCells}</div>`;
+      }
+
+      container.innerHTML = `
+        <div class="page-section space-y-6">
+          <!-- Filter Bar -->
+          <div class="bg-[#111827] border border-gray-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-white">Phân Tích & Biểu Đồ Hiệu Suất</h3>
+              <p class="text-xs text-gray-400">Dữ liệu đồng bộ tự động theo thời gian thực từ các nhiệm vụ của bạn</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${[
+                { val: 7, label: '7 ngày' },
+                { val: 30, label: '30 ngày' },
+                { val: 90, label: '90 ngày' },
+                { val: 'all', label: 'Tất cả thời gian' }
+              ].map(f => `
+                <button onclick="statsFilterDays=${typeof f.val === 'string' ? `'${f.val}'` : f.val}; renderCurrentPage();" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${statsFilterDays === f.val ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'bg-gray-800 text-gray-400 hover:text-white'}">${f.label}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- GitHub Contributions Heatmap -->
+          <div class="bg-[#111827] border border-gray-800 rounded-2xl p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h4 class="text-sm font-bold text-white">🟩 Lịch Heatmap Mức Độ Hoạt Động (140 ngày gần nhất)</h4>
+              <div class="flex items-center gap-1.5 text-[11px] text-gray-400">
+                <span>Ít</span>
+                <span class="w-3 h-3 rounded-xs bg-gray-800"></span>
+                <span class="w-3 h-3 rounded-xs bg-cyan-900"></span>
+                <span class="w-3 h-3 rounded-xs bg-cyan-700"></span>
+                <span class="w-3 h-3 rounded-xs bg-blue-500"></span>
+                <span class="w-3 h-3 rounded-xs bg-cyan-400"></span>
+                <span>Nhiều</span>
+              </div>
+            </div>
+            <div class="overflow-x-auto pb-2">
+              <div class="inline-flex gap-1 min-w-max">
+                ${heatmapColsHTML}
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 Charts Grid -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-[#111827] border border-gray-800 rounded-2xl p-5">
+              <h4 class="text-sm font-bold text-white mb-4">1. Tiến độ hoàn thành 7 ngày gần nhất (%)</h4>
+              <div class="h-64"><canvas id="lineProgressChart"></canvas></div>
+            </div>
+
+            <div class="bg-[#111827] border border-gray-800 rounded-2xl p-5">
+              <h4 class="text-sm font-bold text-white mb-4">2. Số nhiệm vụ hoàn thành theo từng ngày</h4>
+              <div class="h-64"><canvas id="barDailyChart"></canvas></div>
+            </div>
+
+            <div class="bg-[#111827] border border-gray-800 rounded-2xl p-5">
+              <h4 class="text-sm font-bold text-white mb-4">3. Tỷ lệ nhiệm vụ hoàn thành & chưa xong</h4>
+              <div class="h-64 flex items-center justify-center"><canvas id="doughnutRatioChart"></canvas></div>
+            </div>
+
+            <div class="bg-[#111827] border border-gray-800 rounded-2xl p-5">
+              <h4 class="text-sm font-bold text-white mb-4">4. So sánh hiệu suất theo tuần (4 tuần gần nhất)</h4>
+              <div class="h-64"><canvas id="weeklyCompareChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Initialize Chart.js instances
+      const commonGrid = { color: 'rgba(255,255,255,0.06)' };
+      const commonTicks = { color: '#9CA3AF', font: { size: 11 } };
+
+      chartInstances.line = new Chart(document.getElementById('lineProgressChart'), {
+        type: 'line',
+        data: {
+          labels: last7Labels,
+          datasets: [{
+            label: 'Tiến độ (%)',
+            data: last7Progress,
+            borderColor: '#06B6D4',
+            backgroundColor: 'rgba(6, 182, 212, 0.15)',
+            borderWidth: 2.5,
+            tension: 0.35,
+            fill: true,
+            pointBackgroundColor: '#3B82F6',
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { min: 0, max: 100, grid: commonGrid, ticks: commonTicks },
+            x: { grid: { display: false }, ticks: commonTicks }
+          }
+        }
+      });
+
+      chartInstances.bar = new Chart(document.getElementById('barDailyChart'), {
+        type: 'bar',
+        data: {
+          labels: rangeLabels,
+          datasets: [{
+            label: 'Nhiệm vụ xong',
+            data: rangeCompletedCounts,
+            backgroundColor: '#3B82F6',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { ...commonTicks, stepSize: 1 }, grid: commonGrid },
+            x: { grid: { display: false }, ticks: { ...commonTicks, maxTicksLimit: 12 } }
+          }
+        }
+      });
+
+      chartInstances.doughnut = new Chart(document.getElementById('doughnutRatioChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Đã hoàn thành', 'Chưa hoàn thành'],
+          datasets: [{
+            data: [totalCompletedInRange, totalPendingInRange],
+            backgroundColor: ['#10B981', '#1F2937'],
+            borderColor: '#111827',
+            borderWidth: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '68%',
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#D1D5DB', padding: 16 } }
+          }
+        }
+      });
+
+      chartInstances.weekly = new Chart(document.getElementById('weeklyCompareChart'), {
+        type: 'bar',
+        data: {
+          labels: weekLabels,
+          datasets: [{
+            label: 'Tổng nhiệm vụ hoàn thành',
+            data: weekData,
+            backgroundColor: ['#6366F1', '#3B82F6', '#0EA5E9', '#06B6D4'],
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { ...commonTicks, stepSize: 1 }, grid: commonGrid },
+            x: { grid: { display: false }, ticks: commonTicks }
+          }
+        }
+      });
+    }
+
+    // --- PAGE 6: ACHIEVEMENTS ---
+    function renderAchievementsPage(container) {
+      const totalCompletedAllTime = appState.tasks.filter(t => t.completed).length;
+      const bestStreak = Math.max(appState.streak.current, appState.streak.longest);
+
+      // Check Perfect Week (7 consecutive days with 100% completion and >=1 task)
+      const activeDates = Object.keys(appState.attendanceHistory).sort();
+      let maxPerfectRun = 0;
+      let curPerfect = 0;
+      let prevD = null;
+      activeDates.forEach(d => {
+        const rec = appState.attendanceHistory[d];
+        if (rec.totalCount > 0 && rec.progress === 100) {
+          if (prevD && addDaysToDateStr(prevD, 1) === d) curPerfect++;
+          else curPerfect = 1;
+          maxPerfectRun = Math.max(maxPerfectRun, curPerfect);
+        } else {
+          curPerfect = 0;
+        }
+        prevD = d;
+      });
+
+      const badges = [
+        {
+          id: 'first_step',
+          icon: '🌱',
+          title: 'First Step',
+          desc: 'Hoàn thành nhiệm vụ đầu tiên trên hệ thống.',
+          unlocked: totalCompletedAllTime >= 1,
+          progressText: `${Math.min(1, totalCompletedAllTime)}/1 nhiệm vụ`
+        },
+        {
+          id: '3_days',
+          icon: '🔥',
+          title: '3 Days Streak',
+          desc: 'Duy trì điểm danh 3 ngày liên tiếp.',
+          unlocked: bestStreak >= 3,
+          progressText: `${Math.min(3, bestStreak)}/3 ngày`
+        },
+        {
+          id: '7_days',
+          icon: '⚡',
+          title: '7 Days Warrior',
+          desc: 'Điểm danh 7 ngày liên tiếp không gián đoạn.',
+          unlocked: bestStreak >= 7,
+          progressText: `${Math.min(7, bestStreak)}/7 ngày`
+        },
+        {
+          id: 'perfect_week',
+          icon: '💎',
+          title: 'Perfect Week',
+          desc: 'Hoàn thành 100% nhiệm vụ mỗi ngày trong 7 ngày liên tiếp.',
+          unlocked: maxPerfectRun >= 7,
+          progressText: `${Math.min(7, maxPerfectRun)}/7 ngày hoàn hảo`
+        },
+        {
+          id: '30_days',
+          icon: '👑',
+          title: '30 Days Legend',
+          desc: 'Duy trì chuỗi điểm danh 30 ngày liên tiếp.',
+          unlocked: bestStreak >= 30,
+          progressText: `${Math.min(30, bestStreak)}/30 ngày`
+        },
+        {
+          id: 'master',
+          icon: '🏆',
+          title: 'Task Master',
+          desc: 'Hoàn thành tổng cộng 100 nhiệm vụ trên hệ thống.',
+          unlocked: totalCompletedAllTime >= 100,
+          progressText: `${Math.min(100, totalCompletedAllTime)}/100 nhiệm vụ`
+        }
+      ];
+
+      const unlockedCount = badges.filter(b => b.unlocked).length;
+
+      container.innerHTML = `
+        <div class="page-section space-y-6">
+          <div class="bg-[#111827] border border-gray-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 class="text-lg font-bold text-white">Bộ Sưu Tập Huy Hiệu Thành Tích</h3>
+              <p class="text-xs text-gray-400 mt-0.5">Mở khóa các cột mốc kỷ luật để duy trì động lực mỗi ngày</p>
+            </div>
+            <div class="px-4 py-2 rounded-xl bg-blue-500/15 border border-blue-500/30 text-sm font-bold text-blue-300 font-mono">
+              Đã mở khóa: ${unlockedCount} / ${badges.length}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            ${badges.map(b => `
+              <div class="rounded-2xl p-5 border transition-all ${b.unlocked
+                ? 'bg-gradient-to-br from-[#111827] to-[#132238] border-cyan-500/40 shadow-lg shadow-cyan-500/10'
+                : 'bg-[#111827]/60 border-gray-800 opacity-65'}">
+                <div class="flex items-start justify-between">
+                  <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl ${b.unlocked ? 'bg-cyan-500/20 border border-cyan-400/30' : 'bg-gray-800 grayscale'}">
+                    ${b.icon}
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${b.unlocked ? 'bg-emerald-500/20 text-emerald-300' : 'bg-gray-800 text-gray-400'}">
+                    ${b.unlocked ? '✔ Đã đạt được' : '🔒 Chưa mở'}
+                  </span>
+                </div>
+                <h4 class="text-base font-bold text-white mt-4">${b.title}</h4>
+                <p class="text-xs text-gray-400 mt-1 min-h-[32px]">${b.desc}</p>
+                <div class="mt-4 pt-3 border-t border-gray-800 flex items-center justify-between text-xs font-mono">
+                  <span class="text-gray-400">Tiến độ:</span>
+                  <span class="${b.unlocked ? 'text-cyan-400 font-bold' : 'text-gray-300'}">${b.progressText}</span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 7: SETTINGS (CLOUD SYNC, JSON EXPORT / IMPORT & PROFILE) ---
+    function renderSettingsPage(container) {
+      const hasSyncKey = Boolean(appState.settings.syncKey);
+      const shareUrl = hasSyncKey
+        ? `${window.location.origin}${window.location.pathname}?sync=${encodeURIComponent(appState.settings.syncKey)}`
+        : '';
+
+      container.innerHTML = `
+        <div class="page-section max-w-4xl space-y-6">
+          <!-- Cross-Device Cloud Sync Card -->
+          <div class="bg-gradient-to-br from-[#111827] via-[#131D33] to-[#0F172A] border border-blue-500/35 rounded-2xl p-6 space-y-5 shadow-xl shadow-blue-500/5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-800">
+              <div>
+                <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[11px] font-semibold border border-cyan-500/25 mb-1.5">
+                  <span>☁️ Real-Time Multi-Device Sync</span>
+                </div>
+                <h3 class="text-lg font-bold text-white">Đồng Bộ Hóa Giữa Máy Tính & Điện Thoại</h3>
+                <p class="text-xs text-gray-400 mt-0.5">Tích nhiệm vụ trên máy tính sẽ tự động cập nhật ngay lập tức trên điện thoại và ngược lại.</p>
+              </div>
+              <div class="px-3.5 py-2 rounded-xl bg-[#0B0F19] border border-gray-800 text-xs font-mono shrink-0">
+                Trạng thái: <span class="${syncConnectionStatus === 'synced' ? 'text-emerald-400 font-bold' : syncConnectionStatus === 'error' ? 'text-rose-400 font-bold' : 'text-amber-400'}">${syncConnectionStatus.toUpperCase()}</span>
+                ${lastSyncedTimestamp ? `<div class="text-[10px] text-gray-500 mt-0.5">Cập nhật lúc ${lastSyncedTimestamp}</div>` : ''}
+              </div>
+            </div>
+
+            <!-- Step 1: Sync Room Key -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+              <div class="lg:col-span-2 space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-gray-300 mb-1.5">1. Mã Đồng Bộ Cá Nhân (Sync Key)</label>
+                  <p class="text-[11px] text-gray-400 mb-2">Đặt một mã bí mật duy nhất (viết liền không dấu, VD: <code class="text-cyan-300">tuan-anh-2026</code>) và nhập cùng mã này trên điện thoại.</p>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="settingSyncKeyInput" value="${escapeHTML(appState.settings.syncKey || '')}" placeholder="Nhập hoặc tạo mã đồng bộ..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-gray-700 text-sm text-white font-mono focus:outline-none focus:border-blue-500" />
+                    <button type="button" onclick="generateRandomSyncKey()" class="px-3.5 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-semibold shrink-0">🎲 Tạo mã ngẫu nhiên</button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-gray-300 mb-1.5">2. Cấu hình Firebase Cloud (Dành cho bản deploy Vercel riêng)</label>
+                  <p class="text-[11px] text-gray-400 mb-2">
+                    Vào <span class="text-blue-400">console.firebase.google.com</span> → Tạo project miễn phí → Bật <strong>Authentication (Anonymous)</strong> & <strong>Firestore Database (Test mode)</strong> → Dán đoạn <code class="text-cyan-300">firebaseConfig</code> vào ô dưới để dùng vĩnh viễn trên Vercel:
+                  </p>
+                  <textarea id="settingFirebaseConfigInput" rows="3" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "..."}' class="w-full px-3.5 py-2 rounded-xl bg-[#0B0F19] border border-gray-700 text-xs text-gray-200 font-mono focus:outline-none focus:border-blue-500">${escapeHTML(appState.settings.customFirebaseConfig || '')}</textarea>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button type="button" onclick="connectAndPullSync()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white text-xs font-semibold shadow-lg shadow-blue-500/20">
+                    🔗 Kết nối & Tải dữ liệu từ Cloud
+                  </button>
+                  <button type="button" onclick="connectAndPushSync()" class="px-4 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold">
+                    ⬆ Đẩy dữ liệu máy này lên Cloud
+                  </button>
+                  ${hasSyncKey ? `<button type="button" onclick="disconnectSync()" class="px-3.5 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-400 text-xs font-semibold">Ngắt đồng bộ</button>` : ''}
+                </div>
+              </div>
+
+              <!-- QR Code Quick Connect Box -->
+              <div class="bg-[#0B0F19] border border-gray-800 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
+                <div class="text-xs font-semibold text-gray-300 mb-2">Quét QR trên điện thoại</div>
+                <div id="syncQrCodeContainer" class="p-3 bg-white rounded-xl flex items-center justify-center min-w-[148px] min-h-[148px]">
+                  ${hasSyncKey ? '' : '<span class="text-[11px] text-gray-500 px-2">Nhập Mã Đồng Bộ để hiện mã QR</span>'}
+                </div>
+                ${hasSyncKey
+                  ? `<button type="button" onclick="copySyncLink()" class="mt-3 px-3 py-1.5 rounded-lg bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 text-[11px] font-semibold w-full">📋 Sao chép link mở nhanh</button>`
+                  : `<p class="text-[11px] text-gray-500 mt-2">Mở link trên điện thoại sẽ tự động gắn mã đồng bộ</p>`
+                }
+              </div>
+            </div>
+          </div>
+
+          <!-- Profile Settings -->
+          <div class="bg-[#111827] border border-gray-800 rounded-2xl p-6 space-y-4">
+            <h3 class="text-base font-bold text-white">Cài Đặt Cá Nhân</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-gray-400 mb-1.5">Tên hiển thị của bạn</label>
+                <input type="text" id="settingUserName" value="${escapeHTML(appState.settings.userName)}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-gray-700 text-sm text-white focus:outline-none focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-gray-400 mb-1.5">Múi giờ hệ thống</label>
+                <input type="text" disabled value="Asia/Ho_Chi_Minh (GMT+7)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F19]/60 border border-gray-800 text-sm text-gray-400 font-mono" />
+              </div>
+            </div>
+            <button onclick="saveUserSettings()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">Lưu cài đặt</button>
+          </div>
+
+          <!-- JSON Backup & Restore -->
+          <div class="bg-[#111827] border border-gray-800 rounded-2xl p-6 space-y-4">
+            <div>
+              <h3 class="text-base font-bold text-white">Sao Lưu & Khôi Phục Dữ Liệu (JSON)</h3>
+              <p class="text-xs text-gray-400 mt-1">Toàn bộ dữ liệu được lưu tự động trên LocalStorage trình duyệt. Bạn có thể xuất tệp JSON để sao lưu hoặc chuyển sang thiết bị khác.</p>
+            </div>
+            <div class="flex flex-wrap gap-3">
+              <button onclick="exportDataJSON()" class="px-4 py-2.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 text-xs font-semibold flex items-center gap-2">
+                <span>⬇ Xuất dữ liệu JSON</span>
+              </button>
+              <label class="px-4 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-semibold cursor-pointer flex items-center gap-2">
+                <span>⬆ Nhập dữ liệu JSON</span>
+                <input type="file" accept=".json" onchange="importDataJSON(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Danger Zone -->
+          <div class="bg-[#111827] border border-rose-500/25 rounded-2xl p-6 space-y-3">
+            <h3 class="text-base font-bold text-rose-400">Vùng Quản Lý Dữ Liệu Trống</h3>
+            <p class="text-xs text-gray-400">Nếu bạn muốn xóa dữ liệu mẫu ban đầu để bắt đầu tự nhập toàn bộ nhiệm vụ thực tế của riêng mình từ con số 0, hãy nhấn nút bên dưới.</p>
+            <button onclick="resetAllToEmpty()" class="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 text-xs font-semibold">
+              Xóa toàn bộ dữ liệu & Bắt đầu mới từ 0
+            </button>
+          </div>
+        </div>
+      `;
+
+      // Render QR Code if syncKey exists
+      if (hasSyncKey && window.QRCode) {
+        const qrEl = document.getElementById('syncQrCodeContainer');
+        if (qrEl) {
+          qrEl.innerHTML = '';
+          new QRCode(qrEl, {
+            text: shareUrl,
+            width: 132,
+            height: 132,
+            colorDark: '#0B0F19',
+            colorLight: '#FFFFFF',
+            correctLevel: QRCode.CorrectLevel.M
+          });
+        }
+      }
+    }
+
+    function generateRandomSyncKey() {
+      const randomPart = Math.random().toString(36).substring(2, 8);
+      const input = document.getElementById('settingSyncKeyInput');
+      if (input) input.value = `zencheck-${randomPart}`;
+    }
+
+    async function connectAndPullSync() {
+      const keyRaw = document.getElementById('settingSyncKeyInput').value;
+      const cfgRaw = document.getElementById('settingFirebaseConfigInput').value;
+      const cleanKey = sanitizeSyncKey(keyRaw);
+      if (!cleanKey) {
+        showToast('Vui lòng nhập Mã Đồng Bộ trước khi kết nối!', 'error');
+        return;
+      }
+      appState.settings.syncKey = cleanKey;
+      appState.settings.customFirebaseConfig = cfgRaw.trim();
+      saveState(true);
+      await initCloudSync(true);
+      renderCurrentPage();
+      showToast(`Đã kết nối phòng đồng bộ: ${cleanKey}`, 'success');
+    }
+
+    async function connectAndPushSync() {
+      const keyRaw = document.getElementById('settingSyncKeyInput').value;
+      const cfgRaw = document.getElementById('settingFirebaseConfigInput').value;
+      const cleanKey = sanitizeSyncKey(keyRaw);
+      if (!cleanKey) {
+        showToast('Vui lòng nhập Mã Đồng Bộ trước khi đẩy dữ liệu!', 'error');
+        return;
+      }
+      appState.settings.syncKey = cleanKey;
+      appState.settings.customFirebaseConfig = cfgRaw.trim();
+      saveState(true);
+      await initCloudSync(false);
+      await pushStateToCloudNow();
+      renderCurrentPage();
+      showToast(`Đã đẩy dữ liệu lên phòng đồng bộ: ${cleanKey}`, 'success');
+    }
+
+    function disconnectSync() {
+      appState.settings.syncKey = '';
+      if (cloudUnsubscribe) {
+        cloudUnsubscribe();
+        cloudUnsubscribe = null;
+      }
+      saveState(true);
+      updateSyncStatusUI('offline');
+      renderCurrentPage();
+      showToast('Đã ngắt kết nối đồng bộ đám mây.', 'info');
+    }
+
+    function copySyncLink() {
+      const url = `${window.location.origin}${window.location.pathname}?sync=${encodeURIComponent(appState.settings.syncKey)}`;
+      const tempInput = document.createElement('input');
+      tempInput.value = url;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast('Đã sao chép đường dẫn đồng bộ! Gửi link này sang điện thoại để mở.', 'success');
+    }
+
+    function saveUserSettings() {
+      const nameVal = document.getElementById('settingUserName').value.trim();
+      if (nameVal) {
+        appState.settings.userName = nameVal;
+        saveState();
+        showToast('Đã lưu tên hiển thị!', 'success');
+      }
+    }
+
+    function exportDataJSON() {
+      const dataStr = JSON.stringify(appState, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ZenCheck_Backup_${getVNDateString()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Đã tải xuống tệp sao lưu JSON!', 'success');
+    }
+
+    function importDataJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!Array.isArray(imported.tasks)) throw new Error('Invalid format');
+          appState = {
+            ...appState,
+            ...imported
+          };
+          recalculateAttendanceAndStreak(false);
+          saveState();
+          renderCurrentPage();
+          showToast('Khôi phục dữ liệu JSON thành công!', 'success');
+        } catch (err) {
+          showToast('Tệp JSON không hợp lệ!', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function resetAllToEmpty() {
+      showConfirmModal(
+        'Xóa toàn bộ dữ liệu?',
+        'Tất cả nhiệm vụ, lịch sử điểm danh và Streak sẽ được đặt lại về 0 để bạn bắt đầu sử dụng mới hoàn toàn.',
+        () => {
+          appState.tasks = [];
+          appState.attendanceHistory = {};
+          appState.streak = { current: 0, longest: 0, lastActiveDate: null };
+          appState.unlockedMilestones = [];
+          saveState();
+          updateGlobalHeaderIndicators();
+          renderCurrentPage();
+          showToast('Đã đặt lại toàn bộ hệ thống về trống!', 'info');
+        }
+      );
+    }
+
+    // =========================================================================
+    // 7. NAVIGATION, SIDEBAR COLLAPSE & LIVE CLOCK BOOTSTRAP
+    // =========================================================================
+    function switchPage(pageName) {
+      currentPage = pageName;
+      document.querySelectorAll('#sidebarNav .nav-item').forEach(btn => {
+        const isTarget = btn.getAttribute('data-page') === pageName;
+        if (isTarget) {
+          btn.className = 'nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all bg-blue-500/15 text-blue-400 border border-blue-500/30';
+        } else {
+          btn.className = 'nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-gray-100 hover:bg-gray-800/60 transition-all border border-transparent';
+        }
+      });
+
+      // Close mobile drawer if open
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      document.getElementById('mobileBackdrop').classList.add('hidden');
+
+      renderCurrentPage();
+    }
+
+    document.querySelectorAll('#sidebarNav .nav-item').forEach(btn => {
+      btn.addEventListener('click', () => switchPage(btn.getAttribute('data-page')));
+    });
+
+    // Desktop Sidebar Collapse
+    const sidebarEl = document.getElementById('sidebar');
+    const collapseBtn = document.getElementById('collapseSidebarBtn');
+    const collapseIcon = document.getElementById('collapseIcon');
+
+    function applySidebarCollapsedState() {
+      if (appState.settings.sidebarCollapsed) {
+        sidebarEl.classList.remove('w-64');
+        sidebarEl.classList.add('w-20', 'sidebar-collapsed');
+        collapseIcon.classList.add('rotate-180');
+      } else {
+        sidebarEl.classList.add('w-64');
+        sidebarEl.classList.remove('w-20', 'sidebar-collapsed');
+        collapseIcon.classList.remove('rotate-180');
+      }
+    }
+
+    collapseBtn.addEventListener('click', () => {
+      appState.settings.sidebarCollapsed = !appState.settings.sidebarCollapsed;
+      applySidebarCollapsedState();
+      saveState();
+    });
+
+    // Mobile Menu Drawer
+    document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+      sidebarEl.classList.remove('-translate-x-full');
+      document.getElementById('mobileBackdrop').classList.remove('hidden');
+    });
+    document.getElementById('mobileBackdrop').addEventListener('click', () => {
+      sidebarEl.classList.add('-translate-x-full');
+      document.getElementById('mobileBackdrop').classList.add('hidden');
+    });
+
+    // Live Vietnam Clock & Midnight Rollover Check
+    let lastKnownVNDate = getVNDateString();
+    function updateClockLoop() {
+      const now = new Date();
+      const clockEl = document.getElementById('vnLiveClock');
+      if (clockEl) clockEl.textContent = getVNFullClockString(now);
+
+      const currentVNDate = getVNDateString(now);
+      if (currentVNDate !== lastKnownVNDate) {
+        lastKnownVNDate = currentVNDate;
+        processRecurringTasks();
+        recalculateAttendanceAndStreak(false);
+        renderCurrentPage();
+      }
+    }
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+
+      // Check URL parameter ?sync=room-key (e.g. when scanned from QR code on phone)
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlSyncKey = sanitizeSyncKey(urlParams.get('sync'));
+      const shouldPullOnBoot = Boolean(urlSyncKey && urlSyncKey !== appState.settings.syncKey);
+      if (urlSyncKey) {
+        appState.settings.syncKey = urlSyncKey;
+        saveState(true);
+        // Clean URL parameter without reloading
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+
+      applySidebarCollapsedState();
+      updateGlobalHeaderIndicators();
+      updateClockLoop();
+      setInterval(updateClockLoop, 1000);
+      renderCurrentPage();
+
+      if (appState.settings.syncKey) {
+        initCloudSync(shouldPullOnBoot);
+      }
+    });
+  </script>
+</body>
+</html>
